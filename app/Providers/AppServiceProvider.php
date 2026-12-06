@@ -8,6 +8,7 @@ use App\Policies\ProductPolicy;
 use App\Services\Helpers\NotificationsHelper;
 use App\Services\Helpers\QueueHelper;
 use App\Services\Helpers\SettingsHelper;
+use App\Services\Scraper\StrictHttpDriver;
 use Filament\Facades\Filament;
 use Filament\Navigation\MenuItem;
 use Filament\Support\Facades\FilamentView;
@@ -17,12 +18,14 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
+use Jez500\WebScraperForLaravel\Drivers\HttpDriver;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // Une page d'erreur temporaire (429, 5xx) n'est plus lue comme la page du produit.
+        $this->app->bind(HttpDriver::class, StrictHttpDriver::class);
     }
 
     public function boot(): void

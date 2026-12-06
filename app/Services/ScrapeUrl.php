@@ -9,6 +9,7 @@ use App\Settings\AppSettings;
 use Exception;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Support\Uri;
 use Jez500\WebScraperForLaravel\Exceptions\DomSelectorException;
 use Jez500\WebScraperForLaravel\Facades\WebScraper;
@@ -24,6 +25,13 @@ class ScrapeUrl
      * For the title and image, limit the length.
      */
     public const MAX_STR_LENGTH = 1000;
+
+    /**
+     * HTML gardé dans le journal quand le prix ou le titre manque : le début
+     * de la page suffit à voir ce qui a été reçu. La page entière (2 Mo chez
+     * Amazon) remplissait la base, à chaque passage.
+     */
+    public const MAX_LOGGED_HTML_LENGTH = 20000;
 
     protected WebScraperInterface $webScraper;
 
@@ -130,8 +138,9 @@ class ScrapeUrl
                 $this->errorLog('Error scraping URL '.$attempt.' times', [
                     'attempts' => $attempt,
                     'error' => __('Missing :field when scraping', ['field' => $required]),
+                    'fetch_failed' => ! empty($output['fetch_failed']),
                     'scrape_errors' => $output['errors'] ?? [],
-                    'scraped_html' => $output['body'] ?? '',
+                    'scraped_html' => Str::limit($output['body'] ?? '', self::MAX_LOGGED_HTML_LENGTH),
                 ]);
                 $this->errorNotification('Missing required field: '.$required);
 
@@ -175,6 +184,9 @@ class ScrapeUrl
                 ]);
                 $this->errorNotification('Error scraping URL check logs');
 
+                // La page n'a pas été lue : ce n'est pas un produit sans prix.
+                $output['fetch_failed'] = true;
+
                 return $output;
             }
 
@@ -194,6 +206,10 @@ class ScrapeUrl
             $this->errorLog('Error scraping URL', [
                 'error' => $e->getMessage(),
             ]);
+
+            // La page n'a pas été lue (site injoignable, 429, 5xx…) : ce n'est
+            // pas un produit sans prix.
+            $output['fetch_failed'] = true;
         }
 
         return $output;

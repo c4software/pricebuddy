@@ -40,6 +40,15 @@ return [
             'busy_timeout' => null,
             'journal_mode' => null,
             'synchronous' => null,
+            // DB_AUTO_VACUUM (NONE, FULL ou INCREMENTAL) : rendre au disque la place
+            // libérée, par exemple par la purge quotidienne des journaux. Une base
+            // existante est convertie au démarrage par buddy:init-db (un VACUUM).
+            // Voir docs/docs/advanced.md.
+            'pragmas' => array_filter([
+                'auto_vacuum' => in_array(strtoupper((string) env('DB_AUTO_VACUUM')), ['NONE', 'FULL', 'INCREMENTAL'], true)
+                    ? strtoupper((string) env('DB_AUTO_VACUUM'))
+                    : null,
+            ]),
         ],
 
         'mysql' => [

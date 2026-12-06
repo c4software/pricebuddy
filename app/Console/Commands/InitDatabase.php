@@ -46,6 +46,7 @@ class InitDatabase extends Command
 
             $this->createDefaultUser();
             $this->createDefaultStores();
+            $this->applySqliteAutoVacuum();
         } else {
             $this->getOutput()->info('Database exists, but not initialized');
 
@@ -62,6 +63,35 @@ class InitDatabase extends Command
         $this->getOutput()->success('Database init complete');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * DB_AUTO_VACUUM ne vaut, pour une base SQLite qui a déjà des tables, qu'après
+     * un VACUUM : le connecteur pose le pragma à chaque connexion, mais le fichier
+     * garde son mode tant qu'il n'est pas reconstruit. On le reconstruit une fois,
+     * quand le mode du fichier diffère de celui demandé (une nouvelle base le prend
+     * dès sa création).
+     */
+    private function applySqliteAutoVacuum(): void
+    {
+        $connection = DB::connection();
+        $wanted = data_get($connection->getConfig(), 'pragmas.auto_vacuum');
+
+        if ($connection->getDriverName() !== 'sqlite' || ! $wanted) {
+            return;
+        }
+
+        $modes = ['NONE' => 0, 'FULL' => 1, 'INCREMENTAL' => 2];
+        $current = (int) $connection->scalar('pragma auto_vacuum');
+
+        if ($current === $modes[$wanted]) {
+            return;
+        }
+
+        $this->components->task(
+            'Rebuilding the SQLite database for auto_vacuum = '.$wanted,
+            fn () => $connection->statement('vacuum')
+        );
     }
 
     private function createDefaultStores(): void

@@ -5,6 +5,7 @@ namespace Tests\Unit\Services;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\ScrapeUrl;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 use Tests\Traits\ScraperTrait;
@@ -93,6 +94,30 @@ class ScrapeUrlTest extends TestCase
         $this->assertEmpty($result['price']);
 
         $this->assertSame(1, LogMessage::where('message', 'Error scraping URL 3 times')->count());
+    }
+
+    public function test_scrape_logs_truncated_html()
+    {
+        LogMessage::query()->delete();
+
+        $this->mockScrape('', 'Big page '.str_repeat('x', ScrapeUrl::MAX_LOGGED_HTML_LENGTH * 3));
+
+        ScrapeUrl::new(self::TEST_URL)->scrape();
+
+        $log = LogMessage::where('message', 'like', 'Error scraping URL%')->latest('id')->first();
+        $this->assertNotNull($log);
+        $this->assertLessThanOrEqual(ScrapeUrl::MAX_LOGGED_HTML_LENGTH + 3, mb_strlen($log->context['scraped_html']));
+        $this->assertFalse($log->context['fetch_failed']);
+    }
+
+    public function test_scrape_flags_temporary_http_errors()
+    {
+        Http::fake(['*' => Http::response('Too Many Requests', 429)]);
+
+        $result = ScrapeUrl::new(self::TEST_URL)->scrape();
+
+        $this->assertTrue($result['fetch_failed']);
+        $this->assertEmpty($result['price'] ?? null);
     }
 
     public function test_get_store_returns_correct_store()

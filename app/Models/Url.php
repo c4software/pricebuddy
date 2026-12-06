@@ -225,10 +225,24 @@ class Url extends Model
         }
 
         if (is_null($price) || $price === '') {
-            $scrapedPrice = data_get($this->scrape(), 'price');
-            $price = (is_null($scrapedPrice) || $scrapedPrice === '')
-                ? CurrencyHelper::OUT_OF_STOCK_PRICE
-                : $scrapedPrice;
+            $scrape = $this->scrape();
+            $scrapedPrice = data_get($scrape, 'price');
+            $missingPrice = is_null($scrapedPrice) || $scrapedPrice === '';
+
+            // Page non lue (429, 5xx, site injoignable) : on ne sait rien du
+            // stock, le dernier prix reste. Sinon un site qui limite les
+            // requêtes alternait « plus disponible » et « de nouveau
+            // disponible » à chaque passage.
+            if ($missingPrice && data_get($scrape, 'fetch_failed')) {
+                logger()->warning("Page not fetched, price unchanged for URL: '{$this->url}'", [
+                    'url_id' => $this->id,
+                    'store_id' => $this->store_id,
+                ]);
+
+                return $this->prices()->latest('created_at')->first();
+            }
+
+            $price = $missingPrice ? CurrencyHelper::OUT_OF_STOCK_PRICE : $scrapedPrice;
         }
 
         // Only create a new price entry if the price changed OR the date is different

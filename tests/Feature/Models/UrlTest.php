@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Helpers\CurrencyHelper;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 use Tests\Traits\ScraperTrait;
 
@@ -121,6 +122,46 @@ class UrlTest extends TestCase
         $priceModel = $url->updatePrice();
 
         $this->assertInstanceOf(Price::class, $priceModel);
+        $this->assertEquals(CurrencyHelper::OUT_OF_STOCK_PRICE, $priceModel->price);
+    }
+
+    public function test_update_price_keeps_last_price_when_page_not_fetched()
+    {
+        $product = Product::factory()->create();
+        $url = Url::factory()->createOne([
+            'url' => self::TEST_URL,
+            'product_id' => $product->id,
+            'store_id' => $this->store->id,
+        ]);
+
+        $url->prices()->create(['price' => 100, 'store_id' => $this->store->id]);
+
+        // Un site qui limite les requêtes : la page n'est pas lue, le stock reste inconnu.
+        Http::fake(['*' => Http::response('<html><title>Too Many Requests</title></html>', 429)]);
+
+        $priceModel = $url->updatePrice();
+
+        $this->assertInstanceOf(Price::class, $priceModel);
+        $this->assertEquals(100.0, $priceModel->price);
+        $this->assertSame(1, $url->prices()->count());
+    }
+
+    public function test_update_price_sets_out_of_stock_when_page_has_no_price()
+    {
+        $product = Product::factory()->create();
+        $url = Url::factory()->createOne([
+            'url' => self::TEST_URL,
+            'product_id' => $product->id,
+            'store_id' => $this->store->id,
+        ]);
+
+        $url->prices()->create(['price' => 100, 'store_id' => $this->store->id]);
+
+        // Un produit retiré (404) ou une page lue sans prix reste « en rupture ».
+        Http::fake(['*' => Http::response('<html><title>Not found</title></html>', 404)]);
+
+        $priceModel = $url->updatePrice();
+
         $this->assertEquals(CurrencyHelper::OUT_OF_STOCK_PRICE, $priceModel->price);
     }
 
