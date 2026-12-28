@@ -1,4 +1,8 @@
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly rebuild: PHP and Debian security fixes
+    - cron: "0 4 * * 1"
 
 name: CI
 
